@@ -1,0 +1,12 @@
+{
+  "name": "annee-en-cases",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "bun test",
+    "test:ui": "node test/ui.mjs"
+  },
+  "devDependencies": {
+    "playwright-core": "1.65.1"
+  }
+}

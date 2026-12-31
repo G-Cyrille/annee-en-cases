@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'self'; object-src 'none'; frame-src 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>L’année en cases</title>
+<meta name="description" content="Une année sur une feuille, à colorer et à imprimer.">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<style id="page"></style>
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<aside id="panel">
+  <h1>L’année en cases</h1>
+  <div id="when"></div>
+  <section aria-labelledby="t-layers">
+    <h2 id="t-layers">Jours à colorer</h2>
+    <ul id="layers"></ul>
+    <div class="add" id="add"></div>
+  </section>
+  <section aria-labelledby="t-look">
+    <h2 id="t-look">Apparence</h2>
+    <div id="look"></div>
+  </section>
+</aside>
+<main>
+  <div class="bar" id="format"></div>
+  <div id="desk"><div id="paper" role="img"></div></div>
+  <div class="bar" id="output"><p id="hint"></p><div class="actions" id="actions"></div></div>
+</main>
+<div id="sheets"></div>
+<div id="pop" role="dialog" hidden></div>
+<div id="toast" role="status" hidden></div>
+<noscript>JavaScript est nécessaire pour dessiner la feuille.</noscript>
+</body>
+</html>
