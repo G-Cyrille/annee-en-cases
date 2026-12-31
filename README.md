@@ -85,3 +85,16 @@ Parmi les évolutions envisagées figurent l’enregistrement de plusieurs calen
 Un compte GitHub est nécessaire pour publier une issue. Les échanges sont publics. Utilisez des exemples fictifs et évitez d’y joindre vos fichiers d’agenda ou un lien vers votre calendrier personnel.
 
 Pour contribuer au code, consultez le [guide de développement](DEVELOPPEMENT.md).
+
+## Licence et crédits
+
+Le code et la documentation de **L’année en cases** sont sous [licence MIT](LICENSE). Vous pouvez les utiliser, les modifier et les redistribuer, y compris à des fins commerciales. Conservez la mention de copyright et le texte de la licence dans toute copie ou partie substantielle du logiciel. Le dossier du site contient une [copie de la licence](docs/LICENSE.txt).
+
+Les ressources suivantes conservent leurs propres conditions de réutilisation.
+
+| Ressource | Licence et attribution |
+| --- | --- |
+| [jsPDF 4.2.1](docs/vendor/jspdf.umd.min.js) | MIT. Les mentions des composants intégrés figurent dans le fichier. |
+| Polices Radio Canada | [SIL Open Font License 1.1](docs/fonts/OFL.txt) |
+| Drapeaux issus de [flag-icons 7.5.0](https://github.com/lipis/flag-icons) | [MIT, Panayiotis Lipiridis](docs/drapeaux/LICENCE-flag-icons.txt) |
+| [Calendrier scolaire](https://www.data.gouv.fr/datasets/le-calendrier-scolaire) | Licence Ouverte 2.0 (Etalab). Données du ministère de l’Éducation nationale relevées le 31 décembre 2026. |

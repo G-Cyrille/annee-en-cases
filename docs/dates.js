@@ -55,7 +55,8 @@ const celebrations = y => [
   [day(y, 9, 31), "Halloween"], [day(y, 11, 6), "Saint-Nicolas"],
 ];
 
-// Calendrier officiel, data.education.gouv.fr (fr-en-calendrier-scolaire), relevé le 31 décembre 2026.
+// Calendrier scolaire du ministère de l’Éducation nationale (fr-en-calendrier-scolaire), relevé le 31 décembre 2026.
+// Licence Ouverte 2.0 (Etalab) — https://www.data.gouv.fr/datasets/le-calendrier-scolaire
 // Premier et dernier jour sans classe. Le pont de l'Ascension n'a pas de nom : le férié l'écrit déjà. La rentrée de septembre 2028 n'est pas publiée : l'été 2028 s'arrête au 31 août.
 const ALL = "ABC";
 const SCHOOL = [
