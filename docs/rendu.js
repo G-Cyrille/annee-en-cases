@@ -35,7 +35,7 @@ export function toSvg({ w, h, items, view }) {
     svg.append(part);
   }
   for (const i of items) {
-    if (i.t === "rect") svg.append(node("rect", { x: r3(i.x), y: r3(i.y), width: r3(i.w), height: r3(i.h), rx: i.r || undefined, fill: i.fill ?? "none", stroke: i.stroke, "stroke-width": i.sw }));
+    if (i.t === "rect") svg.append(node("rect", { x: r3(i.x), y: r3(i.y), width: r3(i.w), height: r3(i.h), rx: i.r || undefined, fill: i.fill ?? "none", stroke: i.stroke, "stroke-width": i.sw, "shape-rendering": i.crisp ? "crispEdges" : undefined }));
     else if (i.t === "line") svg.append(node("line", { x1: r3(i.x1), y1: r3(i.y1), x2: r3(i.x2), y2: r3(i.y2), stroke: i.stroke, "stroke-width": r3(i.sw) }));
     else if (i.t === "circle") svg.append(node("circle", { cx: r3(i.x), cy: r3(i.y), r: r3(i.r), fill: i.fill }));
     else {

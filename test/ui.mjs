@@ -87,6 +87,10 @@ await page.click("text=+ Répétition"); await page.keyboard.type("Garde altern�
 await page.click("[data-k=scolaireB-on]"); await page.click("[data-k=ponts-on]"); await page.uncheck("[data-k=feries-alsace]");
 s = await state(); assert.deepEqual([s.layers[10].name, s.layers[10].every, s.layers[2].alsace], ["Garde alternée", 2, false]);
 assert.equal(await page.textContent("[data-count=feries]"), "11");
+// Ponts : le nombre de jours à poser se règle sous la ligne, et l'explication suit
+assert.equal(await page.textContent("[data-count=ponts]"), "2"); await page.click("[data-k=ponts-max-2]");
+assert.equal(await page.textContent("[data-count=ponts]"), "6"); assert.equal((await state()).layers.find(l => l.type === "ponts").max, 2);
+await page.click("[data-k=ponts-info]"); assert.match(await page.textContent("#pop"), /Jusqu’à 2 jours.*12 → 13 juil\.5 jours d’affilée/s); await page.screenshot({ path: `${shots}ponts.png` }); await page.click("#pop >> text=Fermer");
 await page.check("[data-k=feries-alsace]");
 await page.screenshot({ path: `${shots}bureau.png` });
 
@@ -245,6 +249,38 @@ for (const [format, sens, n, size] of [["poster2", "Paysage", 2, "210×297"], ["
 assert.equal(await page.evaluate(() => document.querySelector("#sheets").childElementCount), 0);
 }
 
+// Thèmes : essayer, chercher, créer le sien, le retrouver, l'envoyer ; cases sans lignes ; explications
+async function themes() {
+const page = await open({ permissions: ["clipboard-read", "clipboard-write"] }, seed), state = () => stateOf(page), ink = () => page.$eval("#paper svg text", e => e.getAttribute("fill"));
+await page.click("[data-k=scolaireB-info]"); assert.match(await page.textContent("#pop"), /Strasbourg.*Hiver/s); await page.screenshot({ path: `${shots}info.png` }); await page.click("#pop >> text=Fermer");
+await page.click("[data-k=themes]"); await page.check("[data-k=theme-miami]"); assert.equal((await state()).palette, "miami"); assert.equal(await ink(), "#1D002E"); assert.ok(await page.isVisible(".gallery"));
+// Aucun nom de thème coupé au milieu d'un mot
+for (const width of [320, 360, 390, 820, 1024, 1440]) {
+  await page.setViewportSize({ width, height: 900 });
+  assert.deepEqual(await page.$$eval(".gallery .palettes label > span:last-child", all => all.filter(e => { const t = e.firstChild, r = document.createRange(); return [...t.data.matchAll(/[^ -]+/g)].some(m => { r.setStart(t, m.index); r.setEnd(t, m.index + m[0].length); return r.getClientRects().length > 1; }); }).map(e => e.textContent)), [], `noms coupés à ${width}`);
+}
+await page.waitForTimeout(150); await page.screenshot({ path: `${shots}themes.png` });
+await page.fill(".gallery input[type=text]", "bresil"); assert.deepEqual(await page.$$eval(".gallery label:not([hidden])", e => e.filter(x => !x.closest("[hidden]")).map(x => x.dataset.name)), ["Brésil"]);
+await page.fill(".gallery input[type=text]", "zzz"); assert.ok(await page.isVisible("text=Aucun thème à ce nom.")); await page.click(".jump >> text=Drapeaux"); await page.waitForTimeout(100);
+assert.ok(await page.$$eval(".gallery img", e => e.filter(i => i.complete && i.getBoundingClientRect().top < innerHeight && i.getBoundingClientRect().top > 0).every(i => i.naturalWidth > 0))); await page.screenshot({ path: `${shots}themes-drapeaux.png` });
+await page.check("[data-k=theme-fr]"); assert.match(await page.textContent("[data-k=theme-new]"), /à partir de « France »/); await page.click("[data-k=theme-new]");
+await page.keyboard.type("Bleu nuit"); await page.fill("[data-k=well-paper]", "#101828"); await page.fill("[data-k=well-ink]", "#ffffff"); await page.fill("[data-k=well-2]", "#ff8800"); await page.fill("[data-k=well-s1]", "#ffcc00");
+let s = await state(); assert.deepEqual([s.palette, s.theme.name, s.theme.paper, s.theme.colors[2], s.theme.stripe], ["perso", "Bleu nuit", "#101828", "#FF8800", ["#000091", "#FFCC00", "#E1000F"]]); assert.equal(await ink(), "#FFFFFF");
+await page.screenshot({ path: `${shots}theme-creation.png` }); await page.click("#pop >> text=Terminé");
+// Le thème reste rangé quand on en change, après un rechargement aussi
+await page.check("[data-k=pal-douce]", { force: true }); await page.reload(); await page.waitForSelector("#paper svg"); await page.click("[data-k=themes]"); await page.check("[data-name='Bleu nuit'] input"); await page.click("#pop >> text=Terminé"); assert.equal((await state()).theme.paper, "#101828");
+// Il voyage dans le lien et se range chez la personne qui le reçoit
+await page.click("text=Copier le lien"); await page.waitForSelector("#toast:not([hidden])"); const link = await page.evaluate(() => navigator.clipboard.readText()), other = await newPage(); await other.goto(link); await other.waitForSelector("#paper svg"); await other.waitForFunction(() => !location.hash);
+assert.deepEqual(await other.evaluate(() => JSON.parse(localStorage.getItem("annee-en-cases-themes")).map(t => t.name)), ["Bleu nuit"]); await other.close();
+// Supprimer, puis annuler
+await page.click("[data-k=theme-edit]"); await page.click("#pop >> text=Supprimer"); assert.equal((await state()).palette, "franche"); await page.click("#toast button"); assert.equal((await state()).theme.name, "Bleu nuit");
+// Sans lignes : plus un trait dans la grille, dans les quatre dispositions ; bandeau au choix
+await page.check("[data-k=cells-jointes]", { force: true });
+for (const layout of ["colonnes", "lignes", "mois", "semaines"]) { await page.check(`[data-k=layout-${layout}]`, { force: true }); assert.equal(await page.$$eval("#paper svg > line", e => e.filter(l => l.getAttribute("x1") === l.getAttribute("x2") || l.getAttribute("y1") === l.getAttribute("y2")).length), 0, layout); await page.screenshot({ path: `${shots}sans-lignes-${layout}.png` }); }
+const count = () => page.$$eval("#paper svg > rect", e => e.filter(x => x.getAttribute("fill") === "#FFCC00").length), before = await count(); assert.ok(before > 0); await page.uncheck("[data-k=ribbon]"); assert.equal(await count(), 0); await page.check("[data-k=ribbon]");
+const [d] = await Promise.all([page.waitForEvent("download"), page.click("#actions >> text=Télécharger le PDF")]); await d.saveAs(`${shots}theme.pdf`); execFileSync("pdftoppm", ["-r", "90", "-png", `${shots}theme.pdf`, `${shots}theme-pdf`]);
+}
+
 // Tablette : la feuille est fixe, le doigt choisit plusieurs jours d'un geste
 async function tablette() {
 const page = await open({ viewport: { width: 1180, height: 820 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true }, seed);
@@ -263,11 +299,17 @@ await phone.screenshot({ path: `${shots}mobile.png` });
 assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth), 390);
 await phone.tap("#paper"); await phone.waitForSelector("#pop:not([hidden])"); await phone.screenshot({ path: `${shots}mobile-ajout.png` });
 await phone.tap("#pop >> text=Annuler"); await phone.tap("[data-k=add-c]"); await phone.selectOption("[data-k=format]", "poster4"); await phone.screenshot({ path: `${shots}mobile-entier.png`, fullPage: true });
+await phone.selectOption("[data-k=format]", "A4"); await phone.tap("[data-k=themes]"); await phone.waitForSelector(".gallery"); await phone.tap("[data-name='Bi']"); await phone.waitForTimeout(200); await phone.screenshot({ path: `${shots}mobile-themes.png` });
+const box = await phone.$eval("#paper", e => e.getBoundingClientRect().toJSON()), pop = await phone.$eval("#pop", e => e.getBoundingClientRect().toJSON()); assert.ok(box.top >= 0 && box.bottom <= pop.top + 2, `la feuille est cachée par les thèmes : ${box.bottom} > ${pop.top}`);
+await phone.tap("[data-k=theme-new]"); await phone.screenshot({ path: `${shots}mobile-creation.png` }); await phone.tap("#pop >> text=Terminé"); await phone.tap("[data-k=scolaireA-info]"); await phone.screenshot({ path: `${shots}mobile-info.png` }); await phone.tap("#pop >> text=Fermer");
 await phone.tap("[data-k=add-a]"); await phone.waitForSelector("#pop .steps"); await phone.screenshot({ path: `${shots}mobile-agenda.png` });
 assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth), 390);
+await phone.keyboard.press("Escape");
+// La barre du bas est fixe : un bouton coupé n'élargit pas la page, il faut le mesurer.
+for (const width of [320, 360, 390]) { await phone.setViewportSize({ width, height: 740 }); assert.ok(await phone.$$eval(".actions .btn", (all, w) => all.every(b => b.getBoundingClientRect().right <= w - 8 && b.scrollWidth <= b.clientWidth), width), `barre coupée à ${width}`); }
 }
 
-const results = await Promise.allSettled([edition, sorties, conges, agenda, affiche, tablette, telephone].map(async f => { const t = performance.now(); try { await f(); console.log(f.name, "réussi,", Math.round(performance.now() - t), "ms"); } catch (e) { console.log(f.name, "ÉCHEC", e.message.slice(0, 600), e.stack.match(/ui\.mjs:\d+/g)?.at(-1)); throw e; } }));
+const results = await Promise.allSettled([edition, sorties, conges, agenda, affiche, themes, tablette, telephone].map(async f => { const t = performance.now(); try { await f(); console.log(f.name, "réussi,", Math.round(performance.now() - t), "ms"); } catch (e) { console.log(f.name, "ÉCHEC", e.message.slice(0, 600), e.stack.match(/ui\.mjs:\d+/g)?.at(-1)); throw e; } }));
 
 if (problems.length) { console.log(problems); results.push({ status: "rejected" }); }
 await browser.close(); server.close();

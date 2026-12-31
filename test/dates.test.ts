@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { clean, countWork, day, defaults, fromIso, holidays, longDate, mothersDay, range, readYear, toIso, weekNumber, yearLabel } from "../docs/dates.js";
+import { clean, countWork, datesOf, day, defaults, fromIso, holidays, longDate, mothersDay, range, readYear, toIso, weekNumber, yearLabel } from "../docs/dates.js";
 
 const today = day(2026, 11, 31);
 const setup = (over = {}, layers = {}) => {
@@ -29,6 +29,27 @@ test("numéros de semaine ISO aux bords d'année", () => {
 
 test("ponts : un jour ouvré seul entre deux jours de repos", () => {
   expect(marked(setup({}, { ponts: { on: true } }), "ponts")).toEqual(["2027-05-07", "2027-11-12"]);
+});
+
+test("ponts plus longs : chaque cran ajoute les siens, jamais une semaine ordinaire", () => {
+  const list = (max: number, over = {}, alsace = true) => {
+    const s = setup(over, { ponts: { on: true, max }, feries: { alsace } });
+    return datesOf(s, s.layers.find(l => l.type === "ponts")).map(([a, b, name]) => `${toIso(a).slice(5)} ${toIso(b).slice(5)} ${parseInt(name)}`);
+  };
+  const one = ["05-07 05-07 4", "11-12 11-12 4"], two = [...one, "07-12 07-13 5", "07-15 07-16 5"], three = [...two, "05-03 05-05 6", "11-08 11-10 6"];
+  expect(list(1)).toEqual(one);
+  expect(list(2)).toEqual(two.sort());
+  expect(list(3)).toEqual(three.sort());
+  expect(list(4)).toEqual([...three, "03-22 03-25 10", "03-30 04-02 10", "05-18 05-21 9", "11-02 11-05 9"].sort());
+  // Sans le Vendredi saint, la semaine d'avant Pâques redevient ordinaire.
+  expect(list(4, {}, false)).not.toContain("03-22 03-25 10");
+  // Un pont à cheval sur deux années n'est coloré que sur la feuille affichée.
+  expect(marked(setup({ year: 2026, month: 11, count: 3 }, { ponts: { on: true, max: 4 } }), "ponts")).toEqual(["2026-12-21", "2026-12-22", "2026-12-23", "2026-12-24", "2026-12-28", "2026-12-29", "2026-12-30", "2026-12-31"]);
+});
+
+test("ponts : un réglage absent ou faux revient à un jour", () => {
+  const max = (v?: unknown) => clean({ v: 1, layers: [{ type: "ponts", on: true, max: v }] }, today).layers.find(l => l.type === "ponts").max;
+  expect([max(), max(0), max(5), max("2"), max(3)]).toEqual([1, 1, 1, 1, 3]);
 });
 
 test("année glissante de septembre à août", () => {

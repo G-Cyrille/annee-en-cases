@@ -1,5 +1,6 @@
 // Compose la feuille en millimètres. Le même dessin sert à l'aperçu, au PDF, au PNG et à l'impression.
-import { BUILTIN, FORMATS, isLeave, MONTHS, PALETTES, POSTERS, parts, readYear, weekNumber, WEEKDAYS, yearLabel } from "./dates.js";
+import { BUILTIN, FORMATS, isLeave, MONTHS, parts, POSTERS, readYear, WEEKDAYS, weekNumber, yearLabel } from "./dates.js";
+import { distance, mix, ribbon, themeOf } from "./themes.js";
 
 export const FONTS = {
   R: { family: "Radio Canada", weight: 400, file: "regular.ttf" },
@@ -7,7 +8,13 @@ export const FONTS = {
   C: { family: "Radio Canada Condensed", weight: 500, file: "condensed.ttf" },
 };
 const CAP = 0.69;
-const INK = "#1B2130", SOFT = "#6A7385", LINE = "#C9D0DA", STRONG = "#8892A3", EMPTY = "#F3F5F8";
+const INK = "#1B2130", STRONG = "#8892A3";
+const PLAIN = { paper: "#FFFFFF", ink: INK, dark: INK, soft: "#6A7385", line: "#C9D0DA", strong: STRONG, empty: "#F3F5F8" };
+/** Papier, texte et traits d'un thème : les gris sont pris entre le papier et le texte. */
+function tones({ paper, ink }) {
+  if (paper === PLAIN.paper && ink === PLAIN.ink) return PLAIN;
+  return { paper, ink, dark: luminance(ink) < 0.18 ? ink : INK, soft: mix(paper, ink, 0.66), line: mix(paper, ink, 0.2), strong: mix(paper, ink, 0.52), empty: mix(paper, ink, 0.05) };
+}
 const INITIALS = WEEKDAYS.map(w => w[0].toUpperCase());
 const SHORT = ["janv.", "févr.", "mars", "avril", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
 
@@ -18,7 +25,7 @@ const BRIEF = {
   "Vacances d’été": "Été", "Vacances d’hiver": "Hiver", "Vacances de printemps": "Printemps", "Vacances de la Toussaint": "Toussaint", "Vacances de Noël": "Noël",
 };
 
-export const colorOf = (layer, palette) => typeof layer.color === "number" ? PALETTES[palette][layer.color] : layer.color;
+export const colorOf = (layer, theme) => typeof layer.color === "number" ? theme.colors[layer.color] : layer.color;
 export const nameOf = layer => BUILTIN[layer.id]?.name ?? layer.name;
 
 // Chaque A4 d'un poster garde un bord blanc que l'imprimante n'atteint pas, et recouvre un peu sa voisine.
@@ -45,25 +52,24 @@ function luminance(hex) {
   const c = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(v => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
   return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
 }
-const INK_L = luminance(INK);
-export function textOn(hex) {
+function textOn(hex, { dark }) {
   const l = luminance(hex);
   // Le blanc est préféré dès qu'il reste lisible en gras : il se détache mieux des couleurs franches.
-  return 1.05 / (l + 0.05) >= 3.4 || 1.05 / (l + 0.05) > (l + 0.05) / (INK_L + 0.05) ? "#FFFFFF" : INK;
+  return 1.05 / (l + 0.05) >= 3.4 || 1.05 / (l + 0.05) > (l + 0.05) / (luminance(dark) + 0.05) ? "#FFFFFF" : dark;
 }
 
 /** Pinceau : accumule des formes par plan, pour que les traits passent au-dessus des fonds. */
-function brush(u, measure) {
+function brush(u, measure, T = PLAIN) {
   const planes = [[], [], [], []];
   const put = (plane, item) => planes[plane].push(item);
   const b = {
-    u, measure,
+    u, measure, T,
     rect: (x, y, w, h, fill, r = 0, plane = 0) => put(plane, { t: "rect", x, y, w, h, r, fill }),
-    line: (x1, y1, x2, y2, stroke = LINE, sw = 0.12 * u, plane = 2) => put(plane, { t: "line", x1, y1, x2, y2, stroke, sw }),
+    line: (x1, y1, x2, y2, stroke = T.line, sw = 0.12 * u, plane = 2) => put(plane, { t: "line", x1, y1, x2, y2, stroke, sw }),
     frame: (x, y, w, h, r, stroke, sw) => put(2, { t: "rect", x, y, w, h, r, stroke, sw }),
     circle: (x, y, r, fill) => put(3, { t: "circle", x, y, r, fill }),
     /** `y` est le milieu des capitales. `turn` écrit de bas en haut, `x` devient alors le milieu. */
-    text(text, x, y, size, { font = "R", fill = INK, align = "start", turn = false } = {}) {
+    text(text, x, y, size, { font = "R", fill = T.ink, align = "start", turn = false } = {}) {
       const shift = align === "start" ? 0 : measure(text, font, size) * (align === "end" ? 1 : 0.5), half = size * CAP / 2;
       put(3, turn ? { t: "text", text, x: x + half, y: y + shift, size, font, fill, turn } : { t: "text", text, x: x - shift, y: y + half, size, font, fill });
     },
@@ -84,6 +90,17 @@ function brush(u, measure) {
         if (x2 - x1 > 0.05 * u) b.line(x1, k - x1, x2, k - x2, stroke, sw, 1);
       }
     },
+    /** Sans lignes, deux couleurs voisines se chevauchent : bord à bord, un fil de papier apparaîtrait entre elles. */
+    join() {
+      const key = (x, y) => `${Math.round(x * 50)} ${Math.round(y * 50)}`;
+      for (const plane of planes.slice(0, 2)) {
+        const rects = plane.filter(i => i.t === "rect" && i.fill), corners = new Set(rects.map(i => key(i.x, i.y)));
+        for (const i of rects) {
+          const right = corners.has(key(i.x + i.w, i.y)), below = corners.has(key(i.x, i.y + i.h));
+          i.crisp = true; if (right) i.w += 0.5 * u; if (below) i.h += 0.5 * u;
+        }
+      }
+    },
     items: () => planes.flat(),
   };
   return b;
@@ -92,12 +109,12 @@ function brush(u, measure) {
 const NO_MARK = [];
 /** Peint le fond d'une case et renvoie ce que le texte doit savoir : sa couleur, son rond, la place prise par les bandes. */
 function paint(b, state, marks, x, y, w, h, side) {
-  const { u } = b, r = state.spaced ? Math.min(0.9 * u, w * 0.16, h * 0.16) : 0;
-  const of = style => marks.filter(m => m.layer.style === style).map(m => colorOf(m.layer, state.palette));
+  const { u, T } = b, r = state.spaced ? Math.min(0.9 * u, w * 0.16, h * 0.16) : 0;
+  const of = style => marks.filter(m => m.layer.style === style).map(m => colorOf(m.layer, state.theme));
   const [fill] = of("fond"), [hatch] = of("hachures"), [round] = of("rond");
   // Chaque repère en bande a son couloir sur toute la feuille : la bande reste continue d'un jour à l'autre.
-  const bands = marks.filter(m => m.layer.style === "bande").map(m => [state.lanes?.get(m.layer.id) ?? 0, colorOf(m.layer, state.palette)]).sort((p, q) => q[0] - p[0]);
-  if (fill || state.spaced) b.rect(x, y, w, h, fill ?? EMPTY, r);
+  const bands = marks.filter(m => m.layer.style === "bande").map(m => [state.lanes?.get(m.layer.id) ?? 0, colorOf(m.layer, state.theme)]).sort((p, q) => q[0] - p[0]);
+  if (fill || state.spaced) b.rect(x, y, w, h, fill ?? T.empty, r);
   if (hatch) { const i = state.spaced ? 0.25 * u : 0; b.hatch(x + i, y + i, w - 2 * i, h - 2 * i, hatch); }
   const lanes = state.lanes?.size ?? 1, many = lanes > 2, thick = Math.min((many ? 0.95 : 1.3) * u, (side === "right" ? w : h) * Math.min(many && side === "bottom" ? 0.08 : 0.13, 0.39 / lanes)), inset = state.spaced ? 0.45 * u : 0;
   bands.forEach(([i, c]) => {
@@ -105,7 +122,7 @@ function paint(b, state, marks, x, y, w, h, side) {
     if (side === "right") b.rect(x + w - off, y + inset, thick, h - 2 * inset, c, br, 1);
     else b.rect(x + inset, y + h - off, w - 2 * inset, thick, c, br, 1);
   });
-  return { ink: fill ? textOn(fill) : INK, soft: fill ? textOn(fill) : hatch ? INK : SOFT, round, band: bands.length ? inset + (bands[0][0] + 1) * (thick + 0.2 * u) : 0 };
+  return { ink: fill ? textOn(fill, T) : T.ink, soft: fill ? textOn(fill, T) : hatch ? T.ink : T.soft, round, band: bands.length ? inset + (bands[0][0] + 1) * (thick + 0.2 * u) : 0 };
 }
 
 function wrap(b, text, size, max) {
@@ -144,13 +161,20 @@ function write(b, state, marks, { x, y, w, h }, size, fill, { valign = "bottom",
 
 function number(b, look, d, cx, cy, size) {
   if (look.round) b.circle(cx, cy, size * 0.84, look.round);
-  b.text(String(d), cx, cy, size, { font: "B", fill: look.round ? textOn(look.round) : look.ink, align: "center" });
+  b.text(String(d), cx, cy, size, { font: "B", fill: look.round ? textOn(look.round, b.T) : look.ink, align: "center" });
 }
 
 /** Noms au bas d'une case dont le numéro est en haut à gauche. */
 function corner(b, state, marks, look, x, y, w, h, size, small) {
   const { u } = b, side = 0.5 * u, top = y + size * (look.round ? 1.85 : 1.45);
   write(b, state, marks, { x: x + side, y: top, w: w - 2 * side, h: y + h - look.band - 0.35 * u - top }, small, look.ink);
+}
+
+/** Bandeau de couleur d'un mois ; une couleur proche du papier est cernée pour rester visible. */
+function band(b, state, i, x, y, w, h) {
+  const color = state.bands[i]; if (!color) return;
+  b.rect(x, y, w, h, color);
+  if (distance(color, b.T.paper) < 0.06) b.frame(x + 0.05 * b.u, y + 0.05 * b.u, w - 0.1 * b.u, h - 0.1 * b.u, 0, b.T.strong, 0.1 * b.u);
 }
 
 // --- Dispositions ---------------------------------------------------------------
@@ -166,6 +190,7 @@ function colonnes({ b, state, year, box, cells }) {
   year.months.forEach((m, i) => {
     const x = box.x + i * (cw + gap), top = box.y + head;
     b.text(MONTHS[m.m], x + pad, box.y + 2.6 * u, heading, { font: "B" });
+    band(b, state, i, x + pad, box.y + 5.3 * u, cw - 2 * pad, 0.95 * u);
     for (let day = m.first; day <= m.last; day++) {
       const p = parts(day), y = top + (p.d - 1) * rh, cy = y + rh * (stacked ? 0.33 : 0.5), marks = year.days.get(day) ?? NO_MARK;
       const c = { x: x + pad, y: y + pad, w: cw - 2 * pad, h: rh - 2 * pad };
@@ -182,9 +207,9 @@ function colonnes({ b, state, year, box, cells }) {
       const under = cy + size * 0.75, start = x + pad + size * 0.32;
       if (stacked) write(b, state, marks, { x: start, y: under, w: c.x + c.w - look.band - 0.4 * u - start, h: y + rh - pad - 0.3 * u - under }, small, look.ink, { valign: "middle" });
       else write(b, state, marks, { x: x + labelX, y, w: right - x - labelX, h: rh }, small, look.ink, { valign: "middle" });
-      if (!state.spaced && p.d > 1) b.line(x, y, x + cw, y, p.wd === 0 ? STRONG : LINE, (p.wd === 0 ? 0.2 : 0.12) * u);
+      if (state.lines && p.d > 1) b.line(x, y, x + cw, y, p.wd === 0 ? b.T.strong : b.T.line, (p.wd === 0 ? 0.2 : 0.12) * u);
     }
-    if (!state.spaced) b.frame(x, top, cw, rh * (m.last - m.first + 1), 0, STRONG, 0.2 * u);
+    if (state.lines) b.frame(x, top, cw, rh * (m.last - m.first + 1), 0, b.T.strong, 0.2 * u);
   });
 }
 
@@ -193,12 +218,13 @@ function lignes({ b, state, year, box, cells }) {
   const cols = Math.max(...year.months.map(m => parts(m.first).wd + m.last - m.first + 1));
   const cw = (box.w - left) / cols, gap = 1 * u, rh = Math.min((box.h - head - gap * (n - 1)) / n, cw * 5);
   const size = Math.min(cw * 0.5, rh * 0.26, 5 * u), small = Math.min(cw * 0.36, 2.4 * u);
-  const heading = Math.min(...year.months.map(m => b.fit(MONTHS[m.m], "B", 3.6 * u, left - 1.5 * u, 0.5).size));
-  for (let c = 0; c < cols; c++) b.text(INITIALS[c % 7], box.x + left + (c + 0.5) * cw, box.y + 2 * u, Math.min(cw * 0.42, 2.8 * u), { fill: c % 7 > 4 ? INK : SOFT, font: c % 7 > 4 ? "B" : "R", align: "center" });
+  const shift = state.bands.length ? 2.1 * u : 0, heading = Math.min(...year.months.map(m => b.fit(MONTHS[m.m], "B", 3.6 * u, left - 1.5 * u - shift, 0.5).size));
+  for (let c = 0; c < cols; c++) b.text(INITIALS[c % 7], box.x + left + (c + 0.5) * cw, box.y + 2 * u, Math.min(cw * 0.42, 2.8 * u), { fill: c % 7 > 4 ? b.T.ink : b.T.soft, font: c % 7 > 4 ? "B" : "R", align: "center" });
   year.months.forEach((m, i) => {
     const y = box.y + head + i * (rh + gap), offset = parts(m.first).wd;
     const numY = y + pad + size * 0.95;
-    b.text(MONTHS[m.m], box.x, numY, heading, { font: "B" });
+    b.text(MONTHS[m.m], box.x + shift, numY, heading, { font: "B" });
+    band(b, state, i, box.x, y + pad, 0.95 * u, rh - 2 * pad);
     for (let day = m.first; day <= m.last; day++) {
       const p = parts(day), x = box.x + left + (offset + p.d - 1) * cw, marks = year.days.get(day) ?? NO_MARK;
       const look = paint(b, state, marks, x + pad, y + pad, cw - 2 * pad, rh - 2 * pad, "bottom");
@@ -212,9 +238,9 @@ function lignes({ b, state, year, box, cells }) {
         bottom -= small * 1.1;
       }
       write(b, state, marks, { x: x + side, y: top, w: cw - 2 * side, h: bottom - top }, small, look.ink, bottom - top > cw * 1.3 ? { turn: true } : { align: "center" });
-      if (!state.spaced && p.d > 1) b.line(x, y, x, y + rh, p.wd === 0 ? STRONG : LINE, (p.wd === 0 ? 0.2 : 0.12) * u);
+      if (state.lines && p.d > 1) b.line(x, y, x, y + rh, p.wd === 0 ? b.T.strong : b.T.line, (p.wd === 0 ? 0.2 : 0.12) * u);
     }
-    if (!state.spaced) b.frame(box.x + left + offset * cw, y, cw * (m.last - m.first + 1), rh, 0, STRONG, 0.2 * u);
+    if (state.lines) b.frame(box.x + left + offset * cw, y, cw * (m.last - m.first + 1), rh, 0, b.T.strong, 0.2 * u);
   });
 }
 
@@ -231,15 +257,16 @@ function mois({ b, state, year, box, cells }) {
   year.months.forEach((m, i) => {
     const x0 = box.x + (i % cols) * (mw + gx), y0 = tops[Math.floor(i / cols)], offset = parts(m.first).wd;
     b.text(MONTHS[m.m], x0 + gutter + pad, y0 + 2.2 * u, 4.4 * u, { font: "B" });
-    for (let c = 0; c < 7; c++) b.text(INITIALS[c], x0 + gutter + (c + 0.5) * cw, y0 + 7.6 * u, 2.5 * u, { fill: SOFT, align: "center" });
+    band(b, state, i, x0 + gutter + pad, y0 + 5 * u, mw - gutter - 2 * pad, 0.95 * u);
+    for (let c = 0; c < 7; c++) b.text(INITIALS[c], x0 + gutter + (c + 0.5) * cw, y0 + 7.6 * u, 2.5 * u, { fill: b.T.soft, align: "center" });
     for (let day = m.first; day <= m.last; day++) {
       const p = parts(day), row = Math.floor((offset + p.d - 1) / 7), x = x0 + gutter + p.wd * cw, y = y0 + head + row * ch, marks = year.days.get(day) ?? NO_MARK;
       const look = paint(b, state, marks, x + pad, y + pad, cw - 2 * pad, ch - 2 * pad, "bottom");
       cells.push({ day, x, y, w: cw, h: ch });
       number(b, look, p.d, x + size, y + size * 0.98, size);
       corner(b, state, marks, look, x + pad, y + pad, cw - 2 * pad, ch - 2 * pad, size, small);
-      if (state.weeks && (p.d === 1 || p.wd === 0)) b.text(String(weekNumber(day)), x0 + gutter - 0.9 * u, y + size * 0.98, 2.1 * u, { font: "C", fill: SOFT, align: "end" });
-      if (!state.spaced) b.frame(x, y, cw, ch, 0, LINE, 0.12 * u);
+      if (state.weeks && (p.d === 1 || p.wd === 0)) b.text(String(weekNumber(day)), x0 + gutter - 0.9 * u, y + size * 0.98, 2.1 * u, { font: "C", fill: b.T.soft, align: "end" });
+      if (state.lines) b.frame(x, y, cw, ch, 0, b.T.line, 0.12 * u);
     }
   });
 }
@@ -247,9 +274,9 @@ function mois({ b, state, year, box, cells }) {
 function semaines({ b, state, year, box, cells }) {
   const { u } = b, first = year.start - parts(year.start).wd, total = Math.floor((year.end - first) / 7) + 1, pad = state.spaced ? 0.25 * u : 0;
   const wide = box.w > box.h, cols = Math.max(1, Math.round((wide ? 4 : 3) * year.months.length / 12)), rows = Math.ceil(total / cols);
-  const gx = 4 * u, left = 9.5 * u, head = 4.5 * u, bw = (box.w - gx * (cols - 1)) / cols, cw = (bw - left) / 7, ch = (box.h - head) / rows;
+  const gx = 4 * u, shift = state.bands.length ? 1.9 * u : 0, left = 9.5 * u + shift, head = 4.5 * u, bw = (box.w - gx * (cols - 1)) / cols, cw = (bw - left) / 7, ch = (box.h - head) / rows;
   const size = Math.min(ch * 0.36, cw * 0.36, 7 * u), small = Math.min(ch * 0.21, cw * 0.22, 3.2 * u);
-  for (let c = 0; c < cols; c++) for (let d = 0; d < 7; d++) b.text(INITIALS[d], box.x + c * (bw + gx) + left + (d + 0.5) * cw, box.y + 1.8 * u, 2.5 * u, { fill: SOFT, align: "center" });
+  for (let c = 0; c < cols; c++) for (let d = 0; d < 7; d++) b.text(INITIALS[d], box.x + c * (bw + gx) + left + (d + 0.5) * cw, box.y + 1.8 * u, 2.5 * u, { fill: b.T.soft, align: "center" });
   for (let day = year.start; day <= year.end; day++) {
     const p = parts(day), week = Math.floor((day - first) / 7), col = Math.floor(week / rows), row = week % rows;
     const x0 = box.x + col * (bw + gx), x = x0 + left + p.wd * cw, y = box.y + head + row * ch, marks = year.days.get(day) ?? NO_MARK;
@@ -257,11 +284,14 @@ function semaines({ b, state, year, box, cells }) {
     cells.push({ day, x, y, w: cw, h: ch });
     number(b, look, p.d, x + size, y + size * 0.98, size);
     corner(b, state, marks, look, x + pad, y + pad, cw - 2 * pad, ch - 2 * pad, size, small);
-    if (p.d === 1) b.text(SHORT[p.m], x0, y + size * 0.98, 3.1 * u, { font: "B" });
-    if (state.weeks && (p.wd === 0 || day === year.start)) b.text(String(weekNumber(day)), x0 + left - 1 * u, y + ch - 1.7 * u, 2.1 * u, { font: "C", fill: SOFT, align: "end" });
-    if (!state.spaced) b.frame(x, y, cw, ch, 0, LINE, 0.12 * u);
+    if (p.d === 1) b.text(SHORT[p.m], x0 + shift, y + size * 0.98, 3.1 * u, { font: "B" });
+    // Le bandeau d'une semaine prend la couleur du mois où elle finit.
+    if (p.wd === 6 || day === year.end) band(b, state, year.months.findIndex(m => day >= m.first && day <= m.last), x0, y + pad, 0.95 * u, ch - 2 * pad);
+    if (state.weeks && (p.wd === 0 || day === year.start)) b.text(String(weekNumber(day)), x0 + left - 1 * u, y + ch - 1.7 * u, 2.1 * u, { font: "C", fill: b.T.soft, align: "end" });
+    if (state.lines) b.frame(x, y, cw, ch, 0, b.T.line, 0.12 * u);
     // Escalier entre deux mois.
-    const sw = (state.spaced ? 0.35 : 0.4) * u, edge = state.spaced ? INK : STRONG;
+    if (state.joined) continue;
+    const sw = (state.spaced ? 0.35 : 0.4) * u, edge = state.spaced ? b.T.ink : b.T.strong;
     if (p.d <= 7 && day - 7 >= year.start && row > 0) b.line(x, y, x + cw, y, edge, sw);
     if (p.d === 1 && p.wd > 0 && day > year.start) b.line(x, y, x, y + ch, edge, sw);
   }
@@ -291,12 +321,12 @@ function drawLegend(b, state, lines, x, y, right) {
   lines.forEach((line, i) => {
     const cy = y + i * 5.2 * u, end = line.at(-1).x + line.at(-1).w, x0 = right ? x - end : x;
     for (const e of line) {
-      if (e.layer.style === "bande") { b.rect(x0 + e.x, cy - 0.7 * u, sw, 1.4 * u, colorOf(e.layer, state.palette)); }
-      const look = e.layer.style === "bande" ? { round: "" } : paint(b, { ...state, spaced: false }, [{ layer: e.layer }], x0 + e.x, cy - sw / 2, sw, sw, "bottom");
+      if (e.layer.style === "bande") { b.rect(x0 + e.x, cy - 0.7 * u, sw, 1.4 * u, colorOf(e.layer, state.theme)); }
+      const look = e.layer.style === "bande" ? { round: "" } : paint(b, { ...state, spaced: false, joined: false }, [{ layer: e.layer }], x0 + e.x, cy - sw / 2, sw, sw, "bottom");
       if (look.round) b.circle(x0 + e.x + sw / 2, cy, sw / 2, look.round);
-      else if (!state.spaced && e.layer.style !== "bande") b.frame(x0 + e.x, cy - sw / 2, sw, sw, 0, LINE, 0.12 * u);
+      else if (state.lines && e.layer.style !== "bande") b.frame(x0 + e.x, cy - sw / 2, sw, sw, 0, b.T.line, 0.12 * u);
       b.text(e.name, x0 + e.x + sw + 1.3 * u, cy, size, { font: "C" });
-      b.text(e.n, x0 + e.x + sw + 1.3 * u + e.nw + 1.1 * u, cy, size, { font: "C", fill: SOFT });
+      b.text(e.n, x0 + e.x + sw + 1.3 * u + e.nw + 1.1 * u, cy, size, { font: "C", fill: b.T.soft });
     }
   });
 }
@@ -304,10 +334,12 @@ function drawLegend(b, state, lines, x, y, right) {
 /** `measure(texte, fonte, taille)` renvoie une largeur, dans l'unité de la taille. */
 export function sheet(state, measure) {
   const lanes = new Map(state.layers.filter(l => l.on && l.style === "bande").map((l, i) => [l.id, i]));
-  state = { ...state, lanes };
-  const [w, h] = pageSize(state), u = Math.min(w, h, Math.max(w, h) / 1.2) / 210, b = brush(u, measure), year = readYear(state), cells = [];
+  const theme = themeOf(state);
+  state = { ...state, lanes, theme, bands: state.ribbon ? ribbon(theme, state.count) : [], spaced: state.cells === "separees", lines: state.cells === "grille", joined: state.cells === "jointes" };
+  const [w, h] = pageSize(state), u = Math.min(w, h, Math.max(w, h) / 1.2) / 210, b = brush(u, measure, tones(theme)), year = readYear(state), cells = [];
   const grid = poster(state), m = grid ? EDGE + 0.5 : 8 * u, box = { x: m, y: m, w: w - 2 * m, h: h - 2 * m };
 
+  if (theme.paper !== PLAIN.paper) b.rect(0, 0, w, h, theme.paper);
   // Sans légende, l'année disparaît aussi : seul un titre écrit par la personne garde un en-tête, plus petit.
   const label = state.legend ? yearLabel(state) : "", big = (label ? 13 : 9) * u, base = box.y + big * CAP / 2;
   let used = 0;
@@ -328,6 +360,7 @@ export function sheet(state, measure) {
   }
   box.y += head; box.h -= head;
   COMPOSE[state.layout]({ b, state, year, box, cells });
+  if (state.joined) b.join();
   return { w, h, items: b.items(), cells, year, poster: grid };
 }
 
@@ -353,8 +386,9 @@ export function pages(scene, measure) {
 }
 
 /** Une case seule, pour les boutons de couleur : elle montre exactement ce qui sera imprimé. */
-export function sample(layer, palette, d, measure) {
-  const b = brush(1, measure), look = paint(b, { spaced: false, palette }, [{ layer }], 0, 0, 9, 9, "bottom");
+export function sample(layer, theme, d, measure) {
+  const b = brush(1, measure, tones(theme)); b.rect(0, 0, 9, 9, theme.paper);
+  const look = paint(b, { spaced: false, theme }, [{ layer }], 0, 0, 9, 9, "bottom");
   number(b, look, d, 4.5, look.band ? 3.9 : 4.5, 4.4);
   return { w: 9, h: 9, items: b.items() };
 }

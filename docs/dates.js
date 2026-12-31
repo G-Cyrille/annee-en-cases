@@ -1,5 +1,7 @@
 // Règles du calendrier, sans interface. Un jour est un entier : le nombre de jours depuis le 1er janvier 1970.
 
+import { cleanTheme, themeExists } from "./themes.js";
+
 const DAY = 864e5;
 export const MONTHS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
 export const WEEKDAYS = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"];
@@ -80,12 +82,10 @@ export const FORMATS = { A5: [148, 210], A4: [210, 297], A3: [297, 420], A2: [42
 export const POSTERS = { poster2: [2, 1, false], poster4: [2, 2, true], poster8: [4, 2, false] };
 export const LAYOUTS = ["colonnes", "lignes", "mois", "semaines"];
 export const STYLES = ["fond", "hachures", "bande", "rond"];
-export const PALETTES = {
-  franche: ["#DCE7F5", "#B3CBE9", "#E9505A", "#F08F96", "#F5BF2C", "#F08BB8", "#3FAF82", "#8A6FD8", "#2FA9C2", "#F0883A", "#A3B52F", "#9A6B4F"],
-  douce: ["#EAEFF7", "#D3DEEF", "#F6B1B1", "#F4B9B4", "#FADF97", "#F6C9DD", "#BCE2CD", "#D3C8F0", "#B9E1E9", "#FBD0AB", "#DCE5A8", "#DDC9BB"],
-  profonde: ["#DBE1EA", "#9DB0CB", "#A12B3F", "#C4707C", "#D39A1C", "#B5487F", "#1F6B52", "#4B3A8C", "#16687C", "#B65A1D", "#6B7A1E", "#5E4033"],
-  grise: ["#EDEDED", "#D3D3D3", "#4A4A4A", "#8F8F8F", "#969696", "#7D7D7D", "#2B2B2B", "#555555", "#C4C4C4", "#6E6E6E", "#B4B4B4", "#161616"],
-};
+/** Entre deux cases : une ligne, un espace blanc, ou rien. */
+export const CELLS = ["grille", "separees", "jointes"];
+/** Jours à poser, au plus, pour qu'un pont en soit un. À cinq, toutes les semaines ordinaires en seraient. */
+export const BRIDGES = [1, 2, 3, 4];
 const CUSTOM_SLOTS = [6, 7, 8, 9, 10, 11];
 
 export const BUILTIN = {
@@ -106,10 +106,10 @@ export function defaults(today) {
   return {
     v: 1, year: m >= 8 ? y + 1 : y, month: 0, count: 12, title: "",
     format: "A4", landscape: true, w: 300, h: 400,
-    layout: "colonnes", spaced: false, palette: "franche", weeks: true, legend: true, names: true,
+    layout: "colonnes", cells: "grille", palette: "franche", ribbon: true, weeks: true, legend: true, names: true,
     layers: Object.entries(BUILTIN).map(([id, b]) => ({
       id, type: b.type ?? id, on: ["samedi", "dimanche", "feries"].includes(id), color: b.color, style: b.style,
-      ...(id === "feries" ? { alsace: true } : {}), ...(b.zone ? { zone: b.zone } : {}),
+      ...(id === "feries" ? { alsace: true } : {}), ...(id === "ponts" ? { max: 1 } : {}), ...(b.zone ? { zone: b.zone } : {}),
     })),
   };
 }
@@ -147,6 +147,7 @@ export function clean(raw, today) {
     if (d.zone && single && l.color === 4) l = { ...l, color: d.color };
     const out = { ...d, on: bool(l.on, d.on), color: color(l.color, d.color), style: one(l.style, STYLES, d.style) };
     if ("alsace" in d) out.alsace = bool(l.alsace, d.alsace);
+    if ("max" in d) out.max = one(l.max, BRIDGES, d.max);
     return out;
   });
   for (const l of source.filter(s => ["perso", "repetition", "agenda"].includes(s.type)).slice(0, 40)) {
@@ -164,10 +165,12 @@ export function clean(raw, today) {
     }
     layers.push(out);
   }
+  const theme = raw.palette === "perso" ? cleanTheme(raw.theme) : null;
   return {
     v: 1, year: int(raw.year, 1900, 2200, base.year), month: int(raw.month, 0, 11, 0), count: one(raw.count, [3, 6, 12], 12), title: text(raw.title, 80),
     format: raw.format === "libre" ? "libre" : one(raw.format, [...Object.keys(FORMATS), ...Object.keys(POSTERS)], "A4"), landscape: bool(raw.landscape, true), w: mm(raw.w, 300), h: mm(raw.h, 400),
-    layout: one(raw.layout, LAYOUTS, "colonnes"), spaced: bool(raw.spaced, false), palette: one(raw.palette, Object.keys(PALETTES), "franche"),
+    layout: one(raw.layout, LAYOUTS, "colonnes"), cells: one(raw.cells, CELLS, raw.spaced === true ? "separees" : "grille"),
+    palette: theme ? "perso" : themeExists(raw.palette) ? raw.palette : "franche", ...(theme ? { theme } : {}), ribbon: bool(raw.ribbon, true),
     weeks: bool(raw.weeks, true), legend: bool(raw.legend, true), names: bool(raw.names, true), layers,
   };
 }
@@ -196,6 +199,29 @@ export function countWork(a, b, alsace, work = WORK) {
   return n;
 }
 
+/** Jours ouvrés, `max` au plus, coincés entre deux repos : [premier, dernier, jours d'affilée une fois posés]. */
+function bridges(start, end, max, alsace) {
+  const off = new Set(), list = [];
+  for (let y = parts(start).y - 1; y <= parts(end).y + 1; y++) for (const [n] of holidays(y, alsace)) off.add(n);
+  const rest = n => parts(n).wd > 4 || off.has(n);
+  for (let a = start - 6; a <= end; a++) {
+    if (rest(a) || !rest(a - 1)) continue;
+    let b = a, from = a - 1; while (!rest(b + 1)) b++;
+    let to = b + 1; while (rest(from - 1)) from--; while (rest(to + 1)) to++;
+    if (b >= start && b - a < max) list.push([a, b, to - from + 1]);
+    a = b;
+  }
+  return list;
+}
+
+/** Dates d'une ligne sur la période affichée, qu'elle soit active ou non : [début, fin, nom]. */
+export function datesOf(state, layer) {
+  const only = { ...state, layers: state.layers.map(l => ({ ...l, on: l.id === layer.id })) }, { days, start, end } = readYear(only);
+  if (layer.type === "scolaire") return SCHOOL.filter(s => s.zones.includes(layer.zone) && s.b >= start && s.a <= end).map(s => [s.a, s.b, s.name.replace(/^Vacances (de la |de |d’)/, "").replace(/^./, c => c.toUpperCase()) || "Pont de l’Ascension"]);
+  if (layer.type === "ponts") return bridges(start, end, layer.max, state.layers.find(l => l.type === "feries").alsace).map(([a, b, n]) => [a, b, `${n} jours d’affilée`]);
+  return [...days].sort((a, b) => a[0] - b[0]).map(([n, marks]) => [n, n, marks[0].label]);
+}
+
 const samePartsIn = (y, iso) => { const [, m, d] = iso.split("-").map(Number); return day(y, m - 1, d); };
 
 /** Pour chaque jour de la feuille, les repères actifs qui le concernent, par priorité, et les noms à écrire. */
@@ -217,7 +243,6 @@ export function readYear(state) {
 
   const alsace = state.layers.find(l => l.type === "feries").alsace;
   const off = new Set([years[0] - 1, ...years, years.at(-1) + 1].flatMap(y => holidays(y, alsace).map(h => h[0])));
-  const rest = n => parts(n).wd > 4 || off.has(n);
   const zones = state.layers.filter(l => l.on && l.type === "scolaire");
 
   for (const l of state.layers) {
@@ -230,7 +255,7 @@ export function readYear(state) {
     } else if (l.type === "fetes") {
       for (const y of years) for (const [n, name] of celebrations(y)) mark(l, "fetes", n, n, name);
     } else if (l.type === "ponts") {
-      for (let n = start; n <= end; n++) if (!rest(n) && rest(n - 1) && rest(n + 1)) mark(l, "ponts", n, n);
+      for (const [a, b] of bridges(start, end, l.max, alsace)) mark(l, "ponts", a, b);
     } else if (l.type === "scolaire") {
       // Plusieurs zones affichées : le nom dit laquelle part, et les vacances communes ne sont nommées qu'une fois.
       for (const s of SCHOOL) if (s.zones.includes(l.zone)) {
@@ -256,10 +281,33 @@ export function readYear(state) {
   return { months: list, start, end, days, counts };
 }
 
+// --- Explications ---------------------------------------------------------------
+
+const ACADEMIES = {
+  A: "Besançon, Bordeaux, Clermont-Ferrand, Dijon, Grenoble, Limoges, Lyon et Poitiers",
+  B: "Aix-Marseille, Amiens, Lille, Nancy-Metz, Nantes, Nice, Normandie, Orléans-Tours, Reims, Rennes et Strasbourg",
+  C: "Créteil, Montpellier, Paris, Toulouse et Versailles",
+};
+/** Ce qu'une ligne veut dire, en une ou deux phrases. Rien quand le nom suffit. */
+export function explain(layer) {
+  if (layer.type === "scolaire") return [`Académies de ${ACADEMIES[layer.zone]}.`, "La Corse et l’outre-mer ont leur propre calendrier."];
+  if (layer.type === "feries") return ["Les 11 jours fériés de toute la France.", layer.alsace ? "En Alsace et en Moselle s’ajoutent la Saint-Étienne et le Vendredi saint, ce dernier dans les communes qui ont un temple protestant ou une église mixte." : "L’Alsace et la Moselle en ont deux de plus."];
+  if (layer.type === "ponts") return [layer.max === 1 ? "Un jour du lundi au vendredi, seul entre deux jours de repos. Le poser relie les deux." : `Jusqu’à ${layer.max} jours du lundi au vendredi, coincés entre deux repos. Les poser relie les deux.`];
+  if (layer.type === "fetes") return ["Des dates à ne pas oublier, qui ne sont pas des jours de repos."];
+  if (layer.type === "agenda") return ["Une copie de l’agenda au moment de l’import. Pour reprendre les changements, « Mettre à jour » avec un nouveau fichier."];
+  if (isLeave(layer)) return ["Seuls les jours travaillés et non fériés sont décomptés, sur la période affichée."];
+  return null;
+}
+
 // --- Écriture en français -----------------------------------------------------
 
 const ordinal = d => d === 1 ? "1er" : String(d);
 export function longDate(n) { const p = parts(n); return `${WEEKDAYS[p.wd]} ${ordinal(p.d)} ${MONTHS[p.m]} ${p.y}`; }
+const SHORT = ["janv.", "févr.", "mars", "avril", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
+export function shortRange(a, b) {
+  const p = parts(a), q = parts(b), end = `${ordinal(q.d)} ${SHORT[q.m]}`;
+  return a === b ? end : p.m === q.m && p.y === q.y ? `${ordinal(p.d)} → ${end}` : `${ordinal(p.d)} ${SHORT[p.m]} → ${end}`;
+}
 export function range(a, b) {
   const p = parts(a), q = parts(b);
   if (a === b) return `${ordinal(p.d)} ${MONTHS[p.m]}`;

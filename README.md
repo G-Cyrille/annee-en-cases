@@ -9,9 +9,19 @@ Préparez vos congés, repérez les ponts et comparez les vacances scolaires sur
 ## Utiliser le calendrier
 
 1. **Choisissez la période.** Réglez l’année, le premier mois et la durée (3, 6 ou 12 mois). Pour une année scolaire, commencez en septembre et choisissez 12 mois.
-2. **Affichez vos repères.** Dans **Jours à colorer**, activez les jours fériés, les ponts possibles et une ou plusieurs zones scolaires. Vérifiez l’option **Avec l’Alsace-Moselle**, active par défaut.
+2. **Affichez vos repères.** Dans **Jours à colorer**, activez les jours fériés, les ponts possibles et une ou plusieurs zones scolaires. Vérifiez l’option **Avec l’Alsace-Moselle**, active par défaut. Le bouton **(i)** d’une ligne explique ce qu’elle contient et liste ses dates, par exemple les académies et les vacances de la zone A.
 3. **Ajoutez vos dates.** Touchez une case ou faites glisser la souris sur plusieurs jours. Donnez un nom à la sélection et validez avec **Ajouter**. Pour un anniversaire, cochez **Chaque année**. Pour un week-end sur deux, utilisez **+ Répétition**.
-4. **Personnalisez la feuille.** Sélectionnez une pastille de couleur pour changer le fond ou ajouter des hachures, une bande ou un rond. Dans **Apparence**, choisissez une palette et les informations à afficher.
+4. **Personnalisez la feuille.** Sélectionnez une pastille de couleur pour changer le fond ou ajouter des hachures, une bande ou un rond. Dans **Thème**, choisissez les couleurs, la séparation des cases (**Quadrillage**, **Séparées** ou **Sans lignes**) et les informations à afficher.
+
+### Trouver les ponts
+
+Activez **Ponts possibles**, puis réglez **Jours à poser, au plus** de 1 à 4. Avec 1, seuls les jours isolés entre deux repos sont marqués. Avec 2, les deux côtés du mercredi 14 juillet 2027 s’ajoutent. Le bouton **(i)** indique combien de jours d’affilée donne chaque pont.
+
+### Choisir ou créer un thème
+
+**+ Plus de thèmes** ouvre 105 thèmes : inspirations de 2026, drapeaux des fiertés, pays et régions, ambiances. La feuille change dès que vous en touchez un. Un bandeau aux couleurs du thème souligne chaque mois. Décochez **Bandeau des mois** pour le retirer.
+
+Pour créer le vôtre, partez du thème affiché avec **+ Créer le mien à partir de…**, puis modifiez son nom, ses couleurs, le papier et le texte. Il rejoint **Mes thèmes** sur votre appareil. Un papier sombre consomme beaucoup d’encre à l’impression.
 
 ### Compter ses congés
 
@@ -40,9 +50,9 @@ Dans **Importer mon agenda**, choisissez le fichier, sélectionnez les agendas �
 > **Toute personne qui reçoit le lien peut lire les données qu’il contient.** Masquer un groupe ou décocher **Noms dans les cases** ne retire pas ces informations du lien. Pour ne montrer que la feuille visible, vérifiez l’aperçu et envoyez une image PNG.
 
 - **Sur votre appareil.** Le navigateur enregistre le calendrier dans son stockage local. Il lit les fichiers importés et produit les PDF et les images sur place. L’application n’envoie ni vos fichiers ni vos événements à un serveur.
-- **Dans le lien.** Le lien contient les réglages, les noms et les dates, y compris ceux des autres années. Ces informations sont encodées après le signe `#`. Le navigateur ne transmet pas cette partie de l’adresse à l’hébergeur de la page. Ces données ne sont pas chiffrées. Si vous collez le lien dans une messagerie, celle-ci reçoit l’adresse complète.
+- **Dans le lien.** Le lien contient les réglages, les noms et les dates, y compris ceux des autres années. Si la feuille utilise un thème personnel, il en fait partie, avec son nom. Ces informations sont encodées après le signe `#`. Le navigateur ne transmet pas cette partie de l’adresse à l’hébergeur de la page. Ces données ne sont pas chiffrées. Si vous collez le lien dans une messagerie, celle-ci reçoit l’adresse complète.
 - **Agendas importés.** Le lien les exclut par défaut. Après **Copier le lien**, choisissez **Les inclure** uniquement si vous souhaitez aussi communiquer leurs événements.
-- **Sur un appareil partagé.** Le prochain utilisateur du même profil de navigateur peut retrouver le calendrier. Dans **Apparence**, **Tout remettre à zéro** rétablit la feuille de départ. Cette action ne révoque pas les liens déjà envoyés.
+- **Sur un appareil partagé.** Le prochain utilisateur du même profil de navigateur peut retrouver le calendrier. Dans **Thème**, **Tout remettre à zéro** rétablit la feuille de départ. Vos thèmes personnels restent dans **Mes thèmes** et les liens déjà envoyés restent valables.
 
 ## Installation locale
 
@@ -62,7 +72,7 @@ Le dossier [`docs/`](docs/) contient le site complet, polices et bibliothèque P
 
 - **Vacances scolaires.** Les dates intégrées couvrent les zones A, B et C de l’été 2025 à l’été 2028. Elles sont mises à jour manuellement à partir du [calendrier du ministère de l’Éducation nationale](https://data.education.gouv.fr/explore/dataset/fr-en-calendrier-scolaire/).
 - **Agendas.** L’import conserve jusqu’à 3 000 événements par agenda, en priorité ceux de la période affichée. Certaines répétitions complexes se limitent à leur première occurrence. Il n’y a pas de synchronisation automatique.
-- **Sauvegarde.** Le navigateur conserve un seul calendrier actif. Effacer les données du site peut le supprimer. Ouvrir un lien reçu remplace le calendrier actif. Le bouton **Revenir au mien** permet de le restaurer juste après l’ouverture. Certaines messageries tronquent les liens très longs.
+- **Sauvegarde.** Le navigateur conserve un seul calendrier actif, ainsi que vos thèmes personnels. Effacer les données du site peut les supprimer. Ouvrir un lien reçu remplace le calendrier actif. Le bouton **Revenir au mien** permet de le restaurer juste après l’ouverture. Certaines messageries tronquent les liens très longs.
 
 Parmi les évolutions envisagées figurent l’enregistrement de plusieurs calendriers sur un même appareil et l’export des dates saisies au format `.ics`.
 

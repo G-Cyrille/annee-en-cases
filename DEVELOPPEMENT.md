@@ -15,7 +15,7 @@ bun test
 bun run test:ui
 ```
 
-- **`bun test`** vérifie les règles du calendrier et la lecture des agendas.
+- **`bun test`** vérifie les règles du calendrier, les thèmes et la lecture des agendas.
 - **`bun run test:ui`** démarre un serveur local temporaire et lance les parcours Chromium sur ordinateur, tablette et téléphone. Les captures, agendas fictifs et exports sont écrits dans `test/shots/`, ignoré par Git.
 
 Pour vérifier un déploiement, indiquez son URL complète, avec la barre oblique finale.
@@ -29,7 +29,9 @@ APP_URL=https://g-cyrille.github.io/annee-en-cases/ bun run test:ui
 | Fichier | Responsabilité |
 | --- | --- |
 | [`docs/app.js`](docs/app.js) | Interface, stockage local, liens de partage et import des fichiers |
-| [`docs/dates.js`](docs/dates.js) | Jours fériés, vacances, répétitions, calcul des congés et validation des calendriers reçus |
+| [`docs/dates.js`](docs/dates.js) | Jours fériés, ponts, vacances, répétitions, calcul des congés, textes des (i) et validation des calendriers reçus |
+| [`docs/themes.js`](docs/themes.js) | Catalogue des thèmes, couleurs déduites, bandeau des mois et validation des thèmes reçus |
+| [`docs/drapeaux/`](docs/drapeaux/) | Vignettes des drapeaux |
 | [`docs/agenda.js`](docs/agenda.js) | Lecture des fichiers iCalendar et ZIP, fuseaux horaires et exceptions aux répétitions |
 | [`docs/feuille.js`](docs/feuille.js) | Composition en millimètres, légende et découpage des posters |
 | [`docs/rendu.js`](docs/rendu.js) | Aperçu et impression en SVG, export PDF vectoriel et image PNG |
@@ -44,9 +46,18 @@ APP_URL=https://g-cyrille.github.io/annee-en-cases/ bun run test:ui
 - Le compteur de congés tient compte des jours travaillés et des jours fériés de la période affichée. Pour un exercice de juin à mai, choisissez juin comme premier mois et une durée de 12 mois.
 - L’import couvre les années de la feuille, l’année précédente et l’année suivante. Un nouvel import de la même source remplace les événements en conservant le nom et la couleur. Les règles horaires, `BYWEEKNO` et `BYYEARDAY` se limitent à la première occurrence.
 
+- Un pont compte de 1 à 4 jours ouvrés (`max`) entre deux repos. À partir de 5, chaque semaine ordinaire en serait un.
+
+### Thèmes
+
+- Pour ajouter un thème, complétez `GROUPS` dans [`themes.js`](docs/themes.js) : couleur des week-ends, couleur des jours fériés, autres couleurs et bandeau des mois. `complete` en déduit les douze couleurs de la feuille. Les tests vérifient qu’elles restent faciles à distinguer.
+- Donnez des noms neutres aux thèmes inspirés d’une œuvre ou d’un jeu, identifiant compris. N’ajoutez ni marque, ni logo, ni image.
+- Les drapeaux des pays viennent de [flag-icons 7.5.0](https://github.com/lipis/flag-icons) (MIT). Conservez leur [licence](docs/drapeaux/LICENCE-flag-icons.txt). Ceux de l’Espagne, des régions et des fiertés sont dessinés pour ce projet.
+- En mode **Sans lignes**, les cases colorées voisines se chevauchent légèrement pour éviter un fil clair entre elles. Vérifiez l’aperçu, le PDF et le PNG.
+
 ### Données et partage
 
-La fonction `clean` valide les données du stockage local et celles des liens reçus. En cas de changement du format, vérifiez la lecture des anciennes données et l’exclusion des agendas importés lors d’un partage par défaut. Utilisez uniquement des données fictives dans les tests, les captures et les rapports de bugs.
+La fonction `clean` valide les données du stockage local et celles des liens reçus, `cleanTheme` celles des thèmes personnels. Le thème personnel affiché voyage en entier dans le lien. En cas de changement du format, vérifiez la lecture des anciennes données et l’exclusion des agendas importés lors d’un partage par défaut. Utilisez uniquement des données fictives dans les tests, les captures et les rapports de bugs.
 
 ### Impression et polices
 

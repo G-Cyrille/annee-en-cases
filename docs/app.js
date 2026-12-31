@@ -1,16 +1,25 @@
-import { AGENDA_MAX, clean, countWork, day, defaults, freeColor, fromIso, isLeave, LAYOUTS, longDate, MONTHS, PALETTES, parts, POSTERS, range, SCHOOL_FIRST, SCHOOL_LAST, STYLES, toIso, WEEKDAYS, weekNumber, WORK, yearLabel } from "./dates.js";
+import { AGENDA_MAX, BRIDGES, clean, countWork, datesOf, day, defaults, explain, freeColor, fromIso, isLeave, LAYOUTS, longDate, MONTHS, parts, POSTERS, range, SCHOOL_FIRST, SCHOOL_LAST, shortRange, STYLES, toIso, WEEKDAYS, weekNumber, WORK, yearLabel } from "./dates.js";
 import { keep, readAgendas } from "./agenda.js";
 import { colorOf, decimal, nameOf, pages, pageSize, sample, sheet } from "./feuille.js";
 import { fontsReady, measure, toPdf, toPng, toSvg } from "./rendu.js";
+import { BASE, cleanTheme, GROUPS, ribbon, themeOf } from "./themes.js";
 
-const KEY = "annee-en-cases";
+const KEY = "annee-en-cases", OWN = "annee-en-cases-themes";
 const now = new Date(), TODAY = day(now.getFullYear(), now.getMonth(), now.getDate());
 const $ = id => document.getElementById(id);
-const store = { get() { try { return localStorage.getItem(KEY); } catch { return null; } }, set(v) { try { localStorage.setItem(KEY, v); } catch { /* navigation privée */ } } };
+const store = { get(key = KEY) { try { return localStorage.getItem(key); } catch { return null; } }, set(v, key = KEY) { try { localStorage.setItem(key, v); } catch { /* navigation privée */ } } };
 const parse = s => { try { return JSON.parse(s); } catch { return null; } };
 
 let state = clean(parse(store.get()), TODAY), scene = null;
 const past = [];
+// Les thèmes créés ici, ou reçus par un lien, restent sur l'appareil même quand le calendrier change.
+let own = [parse(store.get(OWN))].flat().map(cleanTheme).filter(Boolean);
+function keepTheme() {
+  if (state.palette !== "perso") return;
+  const i = own.findIndex(t => t.id === state.theme.id);
+  if (i < 0) own.push(state.theme); else own[i] = state.theme;
+  own = own.slice(-60); store.set(JSON.stringify(own), OWN);
+}
 
 /** h("button.btn", { onclick, "aria-label": … }, …enfants) */
 function h(tag, props = {}, ...children) {
@@ -36,6 +45,7 @@ const I = {
   left: "M11 4 6 9l5 5", right: "m7 4 5 5-5 5", x: "m5 5 8 8m0-8-8 8",
   colonnes: "M3 3v12M7 3v12M11 3v12M15 3v12", lignes: "M3 3h12M3 7h12M3 11h12M3 15h12",
   mois: "M3 3h4v4H3zM11 3h4v4h-4zM3 11h4v4H3zM11 11h4v4h-4z", semaines: "M3 6h12M3 12h12M9 6v6M3 3h12v12H3z",
+  info: "M9 1.8a7.2 7.2 0 1 0 0 14.4A7.2 7.2 0 0 0 9 1.8M9 8.2v4.2M9 5.4v.2",
   portrait: "M5 2.5h8v13H5z", paysage: "M2.5 5h13v8h-13z", link: "M8 10a3 3 0 0 0 4.2 0l2.4-2.4a3 3 0 0 0-4.2-4.2L9.6 4.2M10 8a3 3 0 0 0-4.2 0L3.4 10.4a3 3 0 0 0 4.2 4.2l.8-.8",
 };
 
@@ -46,12 +56,12 @@ function change(fn, { panel = true, key = null } = {}) {
   if (key === null || key !== typing) { past.push(JSON.stringify(state)); if (past.length > 100) past.shift(); }
   typing = key;
   fn(state);
-  store.set(JSON.stringify(state));
+  store.set(JSON.stringify(state)); keepTheme();
   draw(); if (panel) drawPanel(); else drawCounts();
 }
 function undo() {
   const last = past.pop(); if (!last) return;
-  typing = null; state = clean(parse(last), TODAY); store.set(last); closePop(); draw(); drawPanel();
+  typing = null; state = clean(parse(last), TODAY); store.set(last); keepTheme(); closePop(); draw(); drawPanel();
 }
 const alsace = () => state.layers.find(l => l.type === "feries").alsace;
 const left = layer => layer.quota - (scene.year.counts.get(layer.id) ?? 0);
@@ -69,7 +79,7 @@ function draw() {
     const cut = document.createElementNS(svg.namespaceURI, "path"), xs = poster.tiles.filter(t => t.row === 0 && t.col).map(t => `M${t.x} 0V${height}`), ys = poster.tiles.filter(t => t.col === 0 && t.row).map(t => `M0 ${t.y}H${w}`);
     cut.setAttribute("class", "cut"); cut.setAttribute("d", [...xs, ...ys].join("")); svg.append(cut);
   }
-  paper.style.setProperty("--ratio", w / height); paper.style.setProperty("--w", `${w}mm`); paper.style.setProperty("--h", `${height - 0.1}mm`);
+  paper.style.setProperty("--ratio", w / height); paper.style.setProperty("--w", `${w}mm`); paper.style.setProperty("--h", `${height - 0.1}mm`); paper.style.setProperty("--mark", themeOf(state).ink);
   paper.setAttribute("aria-label", `Calendrier ${yearLabel(state)}${state.title ? `, ${state.title}` : ""}`);
   paper.replaceChildren(svg);
   $("page").textContent = `@page { size: ${print.w}mm ${print.h}mm; margin: 0; }`;
@@ -155,9 +165,15 @@ $("paper").addEventListener("pointerup", e => {
 // --- Fenêtre d'ajout, de modification et de couleur ----------------------------
 
 let opener = null;
+/** `at` : à côté d'un bouton ; sans lui, la fenêtre se pose sur le panneau et laisse voir toute la feuille. */
 function openPop(label, content, at) {
   const pop = $("pop"); opener = document.activeElement; $("toast").hidden = true;
-  pop.setAttribute("aria-label", label); pop.replaceChildren(content); pop.hidden = false;
+  pop.setAttribute("aria-label", label); pop.replaceChildren(content); pop.hidden = false; pop.className = at ? "" : "dock"; pop.scrollTop = 0;
+  if (!at) { pop.style.left = pop.style.top = ""; 
+    // Sur téléphone, elle occupe la place sous la feuille, jamais moins de 45 % de l'écran.
+    if (!fixed.matches) { scrollTo({ top: 0, behavior: "instant" }); pop.style.setProperty("--room", `${Math.max(innerHeight * 0.45, innerHeight - $("paper").getBoundingClientRect().bottom - 10)}px`); }
+    return;
+  }
   const w = pop.offsetWidth, height = pop.offsetHeight, vw = innerWidth, vh = innerHeight;
   const left = at.left + w + 8 <= vw ? at.left : at.right - w >= 8 ? at.right - w : (vw - w) / 2;
   pop.style.left = `${Math.max(8, left)}px`; pop.style.top = `${Math.max(8, Math.min(at.top, vh - height - 8))}px`;
@@ -177,7 +193,7 @@ document.addEventListener("keydown", e => {
 
 const COLOR_NAMES = ["Couleur des samedis", "Couleur des dimanches", "Couleur des jours fériés", "Couleur des ponts", "Couleur de la zone B", "Couleur des fêtes", "Couleur 7", "Couleur de la zone C", "Couleur de la zone A", "Couleur 10", "Couleur 11", "Couleur 12"];
 function colorGrid(current, pick) {
-  return h("fieldset.colors", { "aria-label": "Couleur" }, PALETTES[state.palette].map((c, i) =>
+  return h("fieldset.colors", { "aria-label": "Couleur" }, themeOf(state).colors.map((c, i) =>
     h("label", { style: `background:${c}` }, h("input", { type: "radio", name: "color", "aria-label": COLOR_NAMES[i], checked: current === i, onchange: () => pick(i) }))));
 }
 
@@ -186,17 +202,17 @@ function editColor(layer, button) {
   const styles = h("div.styles", { role: "radiogroup", "aria-label": "Façon de marquer le jour" });
   const names = { fond: "Fond", hachures: "Hachures", bande: "Bande", rond: "Rond" };
   const drawStyles = () => STYLES.forEach((s, i) => {
-    const cell = h("span.cell", {}, toSvg(sample({ ...layerOf(id), style: s }, state.palette, 14, measure)));
+    const cell = h("span.cell", {}, toSvg(sample({ ...layerOf(id), style: s }, themeOf(state), 14, measure)));
     if (styles.children[i]) styles.children[i].querySelector(".cell").replaceWith(cell);
     else styles.append(h("label", {}, h("input", { type: "radio", name: "style", checked: layer.style === s, onchange: () => { change(() => { layerOf(id).style = s; }); } }), cell, names[s]));
   });
   drawStyles();
-  const other = h("input", { type: "color", "aria-label": "Autre couleur", value: colorOf(layer, state.palette).toLowerCase(), oninput: e => {
+  const other = h("input", { type: "color", "aria-label": "Autre couleur", value: colorOf(layer, themeOf(state)).toLowerCase(), oninput: e => {
     change(() => { layerOf(id).color = e.target.value; }, { key: `color-${id}` }); drawStyles();
     for (const r of $("pop").querySelectorAll("[name=color]")) r.checked = false;
   } });
   openPop(`Couleur : ${nameOf(layer)}`, h("div.stack", {},
-    colorGrid(layer.color, i => { change(() => { layerOf(id).color = i; }); other.value = colorOf(layerOf(id), state.palette).toLowerCase(); drawStyles(); }),
+    colorGrid(layer.color, i => { change(() => { layerOf(id).color = i; }); other.value = colorOf(layerOf(id), themeOf(state)).toLowerCase(); drawStyles(); }),
     h("label.other", {}, "Autre couleur", other), styles), beside(button));
   $("pop").querySelector("input:checked")?.focus({ preventScroll: true });
 }
@@ -252,6 +268,68 @@ function editItem({ a = null, b = null, at, layer = null, index = null, single =
 function removeItem(id, index) {
   change(s => { const l = layerOf(id); l.items.splice(index, 1); if (!l.items.length && !isLeave(l)) s.layers = s.layers.filter(x => x !== l); });
   closePop(); toast("Supprimé.", ["Annuler", undo]);
+}
+
+// --- Explication d'une ligne ----------------------------------------------------------
+
+function openInfo(layer, row) {
+  const dates = isLeave(layer) || layer.type === "agenda" ? [] : datesOf(state, layer);
+  openPop(`À propos : ${nameOf(layer)}`, h("div.stack", {}, h("h3", {}, nameOf(layer) || "Sans nom"), explain(layer).map(t => h("p", {}, t)),
+    dates.length > 0 && h("dl.facts", { "aria-label": `Dates ${yearLabel(state)}` }, dates.map(([a, b, name]) => h("div", {}, h("dt", {}, `${a === b ? `${WEEKDAYS[parts(a).wd].slice(0, 3)}. ` : ""}${shortRange(a, b)}`), h("dd", {}, name)))),
+    h("div.end", {}, h("button.btn", { onclick: closePop }, "Fermer"))), beside(row));
+}
+
+// --- Thèmes -----------------------------------------------------------------------------
+
+const preview = t => t.flag ? h("span.strip.flag", {}, h("img", { src: t.flag, alt: "", loading: "lazy" }))
+  : h("span.strip", {}, t.stripe.length > 0 && h("b", {}, ribbon(t, 12).map(c => h("i", { style: `background:${c}` }))), h("b", {}, [...(t.paper === "#FFFFFF" ? [] : [t.paper]), ...t.colors.slice(1, 10)].map(c => h("i", { style: `background:${c}` }))));
+const tile = (t, group) => h("label", { "data-name": t.name }, h("input", { type: "radio", name: group, "data-k": `${group}-${t.id}`, checked: themeOf(state).id === t.id, onchange: () => { applyTheme(t); } }), preview(t), h("span", {}, t.name || "Sans nom"));
+const applyTheme = t => change(s => { if (own.includes(t)) { s.palette = "perso"; s.theme = t; } else { s.palette = t.id; delete s.theme; } });
+const plainText = t => t.normalize("NFD").replace(/[\u0300-\u036f’' -]/g, "").toLowerCase();
+
+function openThemes() {
+  const make = h("button.btn", { "data-k": "theme-new", onclick: createTheme }), label = () => { make.textContent = `+ Créer le mien à partir de « ${themeOf(state).name || "Sans nom"} »`; };
+  const groups = [...(own.length ? [["Mes thèmes", own]] : []), ["Essentiels", BASE], ...GROUPS].map(([name, list]) => h("section", {}, h("h4", {}, name), h("div.palettes", {}, list.map(t => tile(t, "theme")))));
+  const none = h("p.note", { hidden: true }, "Aucun thème à ce nom.");
+  const search = h("input.wide", { type: "text", placeholder: "Chercher un thème", "aria-label": "Chercher un thème", autocomplete: "off", oninput: () => {
+    const wanted = plainText(search.value); let found = 0;
+    for (const g of groups) {
+      const all = plainText(g.firstChild.textContent).includes(wanted); let some = 0;
+      for (const t of g.querySelectorAll("label")) { t.hidden = !all && !plainText(t.dataset.name).includes(wanted); if (!t.hidden) some++; }
+      g.hidden = !some; found += some;
+    }
+    none.hidden = found > 0;
+  } });
+  label();
+  const jump = h("nav.jump", { "aria-label": "Aller à" }, groups.slice(-GROUPS.length).map((g, i) => h("button.link", { onclick: () => { search.value = ""; search.dispatchEvent(new Event("input")); g.scrollIntoView(); } }, i ? GROUPS[i][0] : "2026")));
+  openPop("Thèmes", h("div.gallery", { onchange: label }, h("div.top", {}, search, h("button.btn.main", { onclick: closePop }, "Terminé"), jump), groups, none, h("div.bottom", {}, make)));
+  $("pop").querySelector(":checked")?.closest("label").scrollIntoView({ block: "center" });
+}
+
+const SLOTS = [[0, "Samedis"], [1, "Dimanches"], [2, "Jours fériés"], [3, "Ponts"], [8, "Zone A"], [4, "Zone B"], [7, "Zone C"], [5, "Fêtes"], [6, "Mes dates 1"], [9, "Mes dates 2"], [10, "Mes dates 3"], [11, "Mes dates 4"]];
+function createTheme() {
+  const { name, colors, stripe, blend, paper, ink } = themeOf(state);
+  change(s => { s.palette = "perso"; s.theme = { id: `t${Date.now().toString(36)}`, name: `${(name || "Sans nom").slice(0, 27)}, ma version`, colors: [...colors], stripe: [...stripe], blend, paper, ink }; });
+  editTheme(true);
+}
+function editTheme(fresh = false) {
+  const t = state.theme;
+  // Chaque retouche crée une nouvelle copie : l'annulation retrouve la précédente.
+  const set = (key, fn) => change(s => { s.theme = { ...s.theme, ...fn(s.theme) }; }, { key: `theme-${key}` });
+  const well = (label, value, key, fn) => h("label.well", {}, h("input", { type: "color", value: value.toLowerCase(), "aria-label": label, "data-k": `well-${key}`, oninput: e => set(key, x => fn(x, e.target.value.toUpperCase())) }), h("span", {}, label));
+  const at = (list, i, v) => list.map((c, j) => j === i ? v : c);
+  const name = h("input.wide", { type: "text", maxlength: 40, value: t.name, autocomplete: "off", "data-k": "theme-name", oninput: e => set("name", () => ({ name: e.target.value })) });
+  openPop("Mon thème", h("div.stack", {}, h("label.field", {}, "Nom du thème", name),
+    h("div.wells", {}, SLOTS.map(([i, label]) => well(label, t.colors[i], i, (x, v) => ({ colors: at(x.colors, i, v) }))), well("Papier", t.paper, "paper", (x, v) => ({ paper: v })), well("Texte", t.ink, "ink", (x, v) => ({ ink: v }))),
+    t.stripe.length > 0 && h("div.field", {}, "Bandeau des mois", h("div.stripe", {}, t.stripe.map((c, i) => h("input", { type: "color", value: c.toLowerCase(), "aria-label": `Bandeau, couleur ${i + 1}`, "data-k": `well-s${i}`, oninput: e => set(`s${i}`, x => ({ stripe: at(x.stripe, i, e.target.value.toUpperCase()) })) })))),
+    h("div.end", {}, h("button.link", { onclick: removeTheme }, "Supprimer"), h("button.btn.main", { onclick: closePop }, "Terminé"))));
+  if (fresh && mouse.matches) { name.focus(); name.select(); }
+}
+function removeTheme() {
+  const { id, name } = state.theme;
+  change(s => { s.palette = "franche"; delete s.theme; });
+  own = own.filter(t => t.id !== id); store.set(JSON.stringify(own), OWN);
+  closePop(); toast(`« ${name || "Sans nom"} » supprimé.`, ["Annuler", undo]);
 }
 
 // --- Agenda importé -----------------------------------------------------------------
@@ -320,6 +398,7 @@ function layerRow(layer) {
   const set = (fn, opt) => change(() => fn(layerOf(id)), opt);
   const more = [];
   if (layer.on && layer.type === "feries") more.push(check(`${id}-alsace`, "Avec l’Alsace-Moselle", layer.alsace, v => set(l => { l.alsace = v; })));
+  if (layer.on && layer.type === "ponts") more.push(h("div.field.wide", {}, "Jours à poser, au plus", segmented(`${id}-max`, "Jours à poser, au plus", BRIDGES.map(n => [n, String(n)]), layer.max, v => set(l => { l.max = v; }), ".days")));
   if (layer.on && layer.type === "scolaire" && layer === state.layers.find(l => l.on && l.type === "scolaire") && (scene.year.end > SCHOOL_LAST || scene.year.start < SCHOOL_FIRST)) more.push(h("p.note", {}, "Dates officielles connues de l’été 2025 à l’été 2028."));
   if (layer.type === "repetition") more.push(
     weekdays(`${id}-d`, "Jours", layer.days, v => set(l => { l.days = v; })),
@@ -342,9 +421,9 @@ function layerRow(layer) {
 
   return h(layer.on ? "li" : "li.off", {},
     h("div.row", {},
-      h("button.swatch", { "data-k": `${id}-color`, "aria-label": `Changer la couleur : ${name}`, title: "Changer la couleur", onclick: e => editColor(layerOf(id), e.currentTarget) }, toSvg(sample(layer, state.palette, 14, measure))),
-      custom ? h("input.name", { type: "text", maxlength: 60, "data-k": `${id}-name`, "aria-label": "Nom dans la légende", value: layer.name, placeholder: "Nom", oninput: e => set(l => { l.name = e.target.value; }, { panel: false, key: `name-${id}` }) })
-        : h("span.name", {}, name),
+      h("button.swatch", { "data-k": `${id}-color`, "aria-label": `Changer la couleur : ${name}`, title: "Changer la couleur", onclick: e => editColor(layerOf(id), e.currentTarget) }, toSvg(sample(layer, themeOf(state), 14, measure))),
+      h("div.who", {}, custom ? h("input.name", { type: "text", maxlength: 60, "data-k": `${id}-name`, "aria-label": "Nom dans la légende", value: layer.name, placeholder: "Nom", oninput: e => set(l => { l.name = e.target.value; }, { panel: false, key: `name-${id}` }) })
+        : h("span.name", {}, name), explain(layer) && h("button.info", { "data-k": `${id}-info`, "aria-label": `À propos : ${name || "Sans nom"}`, title: "À propos", onclick: e => openInfo(layerOf(id), e.currentTarget.closest("li")) }, icon(I.info))),
       h("span.count", { "data-count": id, title: "Nombre de jours" }),
       h("input.switch", { type: "checkbox", role: "switch", "data-k": `${id}-on`, "aria-label": name || "Sans nom", checked: layer.on, onchange: e => set(l => { l.on = e.target.checked; }) })),
     more.length > 0 && h("div.more", {}, more.filter(Boolean)));
@@ -385,12 +464,13 @@ function drawPanel() {
     } }, "+ Congés"),
     h("button.btn", { "data-k": "add-a", title: "Google, Apple ou Outlook", onclick: e => openAgenda(beside(e.currentTarget)) }, "Importer mon agenda"));
 
-  const names = { franche: "Franche", douce: "Douce", profonde: "Profonde", grise: "Noir et blanc" };
-  $("look").replaceChildren(
-    h("div.palettes", { role: "radiogroup", "aria-label": "Palette" }, Object.entries(PALETTES).map(([id, colors]) => h("label", {}, h("input", { type: "radio", name: "palette", "data-k": `pal-${id}`, checked: id === state.palette, onchange: () => set("palette")(id) }), h("div.strip", {}, colors.slice(1, 10).map(c => h("i", { style: `background:${c}` }))), h("span", {}, names[id])))),
-    segmented("spaced", "Cases", [["non", "Quadrillage"], ["oui", "Cases séparées"]], state.spaced ? "oui" : "non", v => set("spaced")(v === "oui")),
-    h("div", {}, check("weeks", "Numéros de semaine", state.weeks, set("weeks")), check("names", "Noms dans les cases", state.names, set("names")), check("legend", "Année et légende", state.legend, set("legend"))),
-    h("button.link", { "data-k": "reset", onclick: () => { change(() => { state = defaults(TODAY); }); toast("Retour à la feuille de départ.", ["Annuler", undo]); } }, "Tout remettre à zéro"));
+  const theme = themeOf(state), basic = BASE.includes(theme);
+  $("look").replaceChildren(...[
+    h("div.palettes.two", { role: "radiogroup", "aria-label": "Thème" }, [...BASE, ...(basic ? [] : [own.find(t => t.id === theme.id) ?? theme])].map(t => tile(t, "pal")), h(basic ? "button.btn.all" : "button.btn", { "data-k": "themes", onclick: openThemes }, basic ? "+ Plus de thèmes" : "+ Thèmes")),
+    state.palette === "perso" && h("button.link", { "data-k": "theme-edit", onclick: () => editTheme() }, "Modifier ce thème"),
+    segmented("cells", "Séparation des cases", [["grille", "Quadrillage"], ["separees", "Séparées"], ["jointes", "Sans lignes"]], state.cells, set("cells")),
+    h("div", {}, check("weeks", "Numéros de semaine", state.weeks, set("weeks")), check("names", "Noms dans les cases", state.names, set("names")), check("legend", "Année et légende", state.legend, set("legend")), theme.stripe.length > 0 && check("ribbon", "Bandeau des mois", state.ribbon, set("ribbon"))),
+    h("button.link", { "data-k": "reset", onclick: () => { change(() => { state = defaults(TODAY); }); toast("Retour à la feuille de départ.", ["Annuler", undo]); } }, "Tout remettre à zéro")].filter(Boolean));
 
   const mm = key => h("input", { type: "number", min: 80, max: 1500, step: 1, "data-k": key, "aria-label": key === "w" ? "Largeur en millimètres" : "Hauteur en millimètres", value: state[key], onchange: e => { const v = Number(e.target.value); set(key)(Math.min(1500, Math.max(80, Number.isFinite(v) && v ? v : 210))); } });
   $("format").replaceChildren(
@@ -447,9 +527,9 @@ $("actions").append(
   h("button.btn", { onclick: () => copyLink(false), title: "Copier un lien vers ce calendrier", "aria-label": "Copier le lien" }, icon(I.link), h("span.long", {}, "Copier le lien")),
   h("button.btn", { onclick: () => { closePop(); print(); } }, "Imprimer"),
   h("button.btn", { onclick: output(() => toPng(scene), "png"), "aria-label": "Télécharger l’image PNG" }, h("span", {}, h("span.long", {}, "Image "), "PNG")),
-  h("button.btn.main", { onclick: output(title => toPdf(pages(scene, measure), title), "pdf") }, "Télécharger le PDF"));
+  h("button.btn.main", { onclick: output(title => toPdf(pages(scene, measure), title), "pdf"), "aria-label": "Télécharger le PDF" }, h("span", {}, h("span.longer", {}, "Télécharger le "), "PDF")));
 
-await fontsReady();
+await fontsReady(); keepTheme();
 draw(); drawPanel();
 await openLink();
 addEventListener("hashchange", openLink);
