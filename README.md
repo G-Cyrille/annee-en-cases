@@ -1,51 +1,77 @@
 # L’année en cases
 
-[Ouvrir le calendrier](https://g-cyrille.github.io/annee-en-cases/)
+Préparez vos congés, repérez les ponts et comparez les vacances scolaires sur une seule feuille. Chaque jour est une case à colorer. Vous pouvez ensuite imprimer le calendrier, le télécharger ou envoyer une copie modifiable.
 
-Visualisez votre année sur une feuille. Sélectionnez une date ou faites glisser la souris sur plusieurs jours pour les colorer. Ajoutez vos congés, les vacances scolaires ou un agenda, puis imprimez le calendrier ou exportez-le en PDF ou en PNG.
+**[Ouvrir L’année en cases](https://g-cyrille.github.io/annee-en-cases/)** · Gratuit, sans compte ni installation.
+
+[![Exemple de calendrier 2027 avec les vacances de la zone B, un séjour en août et des anniversaires](images/calendrier-2027.png)](https://g-cyrille.github.io/annee-en-cases/)
+
+## Utiliser le calendrier
+
+1. **Choisissez la période.** Réglez l’année, le premier mois et la durée (3, 6 ou 12 mois). Pour une année scolaire, commencez en septembre et choisissez 12 mois.
+2. **Affichez vos repères.** Dans **Jours à colorer**, activez les jours fériés, les ponts possibles et une ou plusieurs zones scolaires. Vérifiez l’option **Avec l’Alsace-Moselle**, active par défaut.
+3. **Ajoutez vos dates.** Touchez une case ou faites glisser la souris sur plusieurs jours. Donnez un nom à la sélection et validez avec **Ajouter**. Pour un anniversaire, cochez **Chaque année**. Pour un week-end sur deux, utilisez **+ Répétition**.
+4. **Personnalisez la feuille.** Sélectionnez une pastille de couleur pour changer le fond ou ajouter des hachures, une bande ou un rond. Dans **Apparence**, choisissez une palette et les informations à afficher.
+
+### Compter ses congés
+
+Choisissez **+ Congés**, indiquez votre solde de départ et vos jours travaillés, puis sélectionnez vos dates sur la feuille. Dans **Ranger avec**, vérifiez que le groupe **Congés** est sélectionné. Le compteur déduit uniquement les jours travaillés hors jours fériés, sur la période affichée.
+
+Par exemple, l’Ascension tombe le jeudi 6 mai 2027. Si vous travaillez du lundi au vendredi, sélectionnez du 6 au 9 mai dans **Congés**. Le compteur déduit **1 jour** pour **4 jours de repos**.
+
+### Importer un agenda
+
+Exportez votre agenda au format `.ics` depuis Apple, Outlook ou Google Agenda. Vous pouvez aussi utiliser directement l’archive `.zip` de Google Agenda.
+
+Dans **Importer mon agenda**, choisissez le fichier, sélectionnez les agendas à afficher et vérifiez l’option **Avec les rendez-vous** avant de cliquer sur **Importer**. Pour actualiser les événements, utilisez **Mettre à jour** avec un nouvel export.
+
+### Imprimer ou partager
+
+| Besoin | Action |
+| --- | --- |
+| Imprimer sur une feuille | Choisissez la disposition, le format et l’orientation, puis **Imprimer** ou **Télécharger le PDF**. |
+| Créer un poster | Dans le menu des formats, choisissez 2, 4 ou 8 feuilles A4. Imprimez à **100 %** et assemblez les feuilles en suivant les traits de coupe. |
+| Envoyer un aperçu | Utilisez **Image PNG** pour partager la feuille telle qu’elle apparaît. |
+| Envoyer une copie modifiable | Utilisez **Copier le lien**. Chaque personne modifie sa propre copie. Les changements ultérieurs restent indépendants. |
 
 ## Confidentialité
 
-Le calendrier est enregistré dans votre navigateur. L’import des fichiers `.ics` et `.zip` et les exports se font sur votre appareil.
+> [!IMPORTANT]
+> **Toute personne qui reçoit le lien peut lire les données qu’il contient.** Masquer un groupe ou décocher **Noms dans les cases** ne retire pas ces informations du lien. Pour ne montrer que la feuille visible, vérifiez l’aperçu et envoyez une image PNG.
 
-**Copier le lien** inclut les noms et les dates du calendrier. Toute personne qui reçoit le lien peut les lire. Les agendas importés sont exclus par défaut. Vous pouvez les ajouter avec « Les inclure ». Les données sont encodées après le signe `#`, dans la partie de l’adresse que le navigateur n’envoie pas au serveur.
+- **Sur votre appareil.** Le navigateur enregistre le calendrier dans son stockage local. Il lit les fichiers importés et produit les PDF et les images sur place. L’application n’envoie ni vos fichiers ni vos événements à un serveur.
+- **Dans le lien.** Le lien contient les réglages, les noms et les dates, y compris ceux des autres années. Ces informations sont encodées après le signe `#`. Le navigateur ne transmet pas cette partie de l’adresse à l’hébergeur de la page. Ces données ne sont pas chiffrées. Si vous collez le lien dans une messagerie, celle-ci reçoit l’adresse complète.
+- **Agendas importés.** Le lien les exclut par défaut. Après **Copier le lien**, choisissez **Les inclure** uniquement si vous souhaitez aussi communiquer leurs événements.
+- **Sur un appareil partagé.** Le prochain utilisateur du même profil de navigateur peut retrouver le calendrier. Dans **Apparence**, **Tout remettre à zéro** rétablit la feuille de départ. Cette action ne révoque pas les liens déjà envoyés.
 
-## Utilisation locale
+## Installation locale
 
-Le site est en HTML, CSS et JavaScript, sans compilation. Depuis la racine du dépôt, lancez `python3 -m http.server 8000 --bind 127.0.0.1 --directory docs`, puis ouvrez [le calendrier local](http://127.0.0.1:8000/).
-
-## Fichiers
-
-| fichier | rôle |
-|---|---|
-| `docs/dates.js` | fériés, ponts, vacances, répétitions, priorités, relecture d'un état non fiable |
-| `docs/agenda.js` | lit un `.ics` ou le `.zip` de Google Agenda : fuseaux, répétitions, dates déplacées ou annulées |
-| `docs/feuille.js` | compose la feuille en millimètres : quatre dispositions, légende, tailles de texte, découpe du poster |
-| `docs/rendu.js` | dessine cette même feuille en SVG (aperçu, impression), PDF vectoriel et PNG 300 ppp |
-| `docs/app.js` | interface |
-| `scripts/fontes.py` | refait les fontes depuis Radio Canada variable (OFL) |
-
-## À savoir
-
-- **Vacances scolaires** : dates officielles copiées de `fr-en-calendrier-scolaire` (data.education.gouv.fr) le 31 décembre 2026, de l'été 2025 à l'été 2028. La rentrée 2028 n'est pas publiée. À compléter dans `SCHOOL` de `dates.js`.
-- **Deux fonds le même jour** : l'ordre est dans `PRIORITY` (date, férié, période, répétition, fête, dimanche, samedi). Hachures, bandes et ronds se superposent au fond.
-- **Trois zones** : chaque zone est une ligne. Quand plusieurs sont affichées, le nom dit laquelle (« Hiver zone C ») et les vacances communes ne sont nommées qu'une fois.
-- **Congés** : un groupe `perso` qui a un `quota`. Le compte porte sur la période affichée et ne retient que les jours travaillés (`work`) non fériés. Pour une période de juin à mai, choisir « De juin ».
-- **Agenda** : copie figée, de l'année précédente à l'année suivante, 3 000 événements au plus. Un anniversaire simple vaut pour toutes les années. Importer à nouveau le même agenda le met à jour en gardant son nom et sa couleur. Une règle rare (`BYWEEKNO`, `BYYEARDAY`, horaire) ne donne que sa première date. Pas d'abonnement par adresse : les agendas en ligne refusent la lecture depuis une autre page, il faudrait un serveur.
-- **Poster** : 2, 4 ou 8 A4 avec 10 mm de bord et 6 mm de recouvrement. La feuille est composée à la taille une fois collée, sans échelle. Les traits de coupe et la consigne tombent dans les bords coupés ou recouverts.
-- **Emoji et autres alphabets** : absents des polices, ils sont posés en image dans le PDF.
-- **« Année et légende »** décoché : l'année et la légende quittent la feuille, et le calendrier prend toute la place. Un titre saisi reste, en plus petit.
-- **jsPDF 4.2.1** est copié dans `docs/vendor`, chargé au premier PDF. Il n'applique pas les options OpenType : les chiffres tabulaires sont donc les chiffres par défaut des fontes.
-
-## Tests
-
-Les tests d’interface utilisent Node.js, Chromium, les outils de Poppler et `zip`.
+La [version en ligne](https://g-cyrille.github.io/annee-en-cases/) fonctionne directement dans un navigateur récent. Pour utiliser une copie locale, installez Git et Python 3, puis exécutez ces commandes dans un terminal.
 
 ```sh
-bun install --frozen-lockfile
-bunx playwright-core install chromium
-bun test
-bun run test:ui
+git clone https://github.com/G-Cyrille/annee-en-cases.git
+cd annee-en-cases
+python3 -m http.server 8000 --bind 127.0.0.1 --directory docs
 ```
 
-Les captures et les exports de test sont dans `test/shots/`. La variable `APP_URL` permet de tester une version en ligne.
+Ouvrez [http://127.0.0.1:8000/](http://127.0.0.1:8000/) et gardez le terminal ouvert. Pour arrêter le serveur, utilisez **Ctrl+C**. Sous Windows, vous pouvez remplacer `python3` par `py`.
+
+Le dossier [`docs/`](docs/) contient le site complet, polices et bibliothèque PDF comprises. Vous pouvez aussi le publier tel quel sur un hébergement statique HTTPS. Aucune compilation n’est nécessaire.
+
+## Limites et pistes d’évolution
+
+- **Vacances scolaires.** Les dates intégrées couvrent les zones A, B et C de l’été 2025 à l’été 2028. Elles sont mises à jour manuellement à partir du [calendrier du ministère de l’Éducation nationale](https://data.education.gouv.fr/explore/dataset/fr-en-calendrier-scolaire/).
+- **Agendas.** L’import conserve jusqu’à 3 000 événements par agenda, en priorité ceux de la période affichée. Certaines répétitions complexes se limitent à leur première occurrence. Il n’y a pas de synchronisation automatique.
+- **Sauvegarde.** Le navigateur conserve un seul calendrier actif. Effacer les données du site peut le supprimer. Ouvrir un lien reçu remplace le calendrier actif. Le bouton **Revenir au mien** permet de le restaurer juste après l’ouverture. Certaines messageries tronquent les liens très longs.
+
+Parmi les évolutions envisagées figurent l’enregistrement de plusieurs calendriers sur un même appareil et l’export des dates saisies au format `.ics`.
+
+## Demander des évolutions
+
+[Consultez les issues existantes](https://github.com/G-Cyrille/annee-en-cases/issues) pour compléter une demande ou [ouvrez une nouvelle issue](https://github.com/G-Cyrille/annee-en-cases/issues/new). Décrivez ce que vous cherchez à faire, ce qui vous bloque et le résultat souhaité.
+
+> Exemple de demande — « Je prépare un calendrier familial et un autre pour mon association. J’aimerais pouvoir passer de l’un à l’autre sans devoir conserver deux liens. »
+
+Un compte GitHub est nécessaire pour publier une issue. Les échanges sont publics. Utilisez des exemples fictifs et évitez d’y joindre vos fichiers d’agenda ou un lien vers votre calendrier personnel.
+
+Pour contribuer au code, consultez le [guide de développement](DEVELOPPEMENT.md).
